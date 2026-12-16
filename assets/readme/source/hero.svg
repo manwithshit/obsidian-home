@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
+  <title id="title">Obsidian Home · 笔记工作台</title>
+  <desc id="desc">三个样例库生成的项目、学习与书影工作台实机截图叠放在一起。</desc>
+  <defs>
+    <radialGradient id="bg" cx="76%" cy="43%" r="80%" gradientTransform="translate(0 -.12) scale(1 1.28)">
+      <stop stop-color="#256477"/><stop offset=".54" stop-color="#123f4c"/><stop offset="1" stop-color="#0a232d"/>
+    </radialGradient>
+    <filter id="paper" x="-20%" y="-25%" width="150%" height="170%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="12" stdDeviation="13" flood-color="#00141c" flood-opacity=".48"/>
+    </filter>
+    <clipPath id="window"><rect width="488" height="160" rx="11"/></clipPath>
+    <clipPath id="front"><rect width="524" height="170" rx="11"/></clipPath>
+  </defs>
+  <rect width="1200" height="540" fill="url(#bg)"/>
+  <g stroke="#dcf2f8" stroke-opacity=".09" fill="none">
+    <circle cx="920" cy="275" r="220"/><circle cx="920" cy="275" r="328"/>
+    <circle cx="920" cy="275" r="448"/><circle cx="920" cy="275" r="564"/>
+  </g>
+  <g fill="#f4f1e6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, sans-serif">
+    <text x="65" y="97" font-size="17" font-family="Menlo, monospace" letter-spacing="3.8" fill="#b1cfd5">OBSIDIAN HOME</text>
+    <text x="58" y="204" font-family="Songti SC, STSong, Noto Serif SC, serif" font-size="92" font-weight="700" letter-spacing="2">笔记工作台</text>
+    <g font-size="30" font-weight="500">
+      <text x="63" y="272">把散落的笔记和待办</text>
+      <text x="63" y="316">放进同一张<tspan fill="#f2d59b" font-weight="650"> Obsidian 首页</tspan></text>
+    </g>
+    <g transform="translate(64 365)" text-anchor="middle" font-weight="500" font-size="17">
+      <g stroke="#95b6be" stroke-opacity=".5" fill="#0b2a35" fill-opacity=".65">
+        <rect width="123" height="40" rx="20"/><rect x="135" width="123" height="40" rx="20"/><rect x="270" width="123" height="40" rx="20"/>
+      </g>
+      <text x="61.5" y="26">读书观影</text><text x="196.5" y="26">备考复习</text><text x="331.5" y="26">项目跟进</text>
+    </g>
+    <text x="65" y="465" font-size="15" font-family="Menlo, monospace" letter-spacing=".8" fill="#9cc0cb">Markdown  ·  Bases  ·  Python 3</text>
+  </g>
+  <g transform="translate(590 59) rotate(-4 244 80)" filter="url(#paper)">
+    <rect x="-5" y="-5" width="498" height="170" rx="15" fill="#102329"/>
+    <image href="../work.webp" width="488" height="341" clip-path="url(#window)" preserveAspectRatio="xMinYMin slice"/>
+  </g>
+  <g transform="translate(642 186) rotate(3 244 80)" filter="url(#paper)">
+    <rect x="-5" y="-5" width="498" height="170" rx="15" fill="#102329"/>
+    <image href="../study.webp" width="488" height="412" clip-path="url(#window)" preserveAspectRatio="xMinYMin slice"/>
+  </g>
+  <g transform="translate(563 315) rotate(-1.5 262 85)" filter="url(#paper)">
+    <rect x="-5" y="-5" width="534" height="180" rx="15" fill="#102329"/>
+    <image href="../reading.webp" width="524" height="442" clip-path="url(#front)" preserveAspectRatio="xMinYMin slice"/>
+  </g>
+  <g transform="translate(1010 456)">
+    <rect width="149" height="43" rx="21.5" fill="#f4edda"/>
+    <text x="74.5" y="28" text-anchor="middle" fill="#123341" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, sans-serif" font-weight="650" font-size="17">实机截图</text>
+  </g>
+</svg>

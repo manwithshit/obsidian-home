@@ -20,7 +20,4 @@ if [[ -z "$VAULT_PATH" ]]; then
   exit 1
 fi
 
-/usr/bin/python3 "$BASE_DIR/generate_obsidian_home.py" "$VAULT_PATH"
-echo ""
-echo "按回车键关闭窗口..."
-read -r _
+exec /usr/bin/python3 "$BASE_DIR/generate_obsidian_home.py" "$VAULT_PATH"

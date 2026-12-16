@@ -13,7 +13,7 @@
   <a href="#备考复习">备考复习</a> ·
   <a href="#项目跟进">项目跟进</a> ·
   <a href="#试跑一次">试跑一次</a> ·
-  <a href="#换个布局">换个布局</a>
+  <a href="#换颜色和调项目">换颜色和调项目</a>
 </p>
 
 ## 读书观影
@@ -55,6 +55,20 @@
 
 **哪些内容会自己更新？** 「最近编辑」由 Bases 动态刷新。项目卡、画廊和待办保留生成时的内容。完成任务时，点标题回原笔记勾选，再重跑脚本刷新首页。
 
+## 换颜色和调项目
+
+首页生成后，先在 Obsidian 看一眼。满意就回到终端按回车。想改的话，只有两个选项。
+
+- **1 换颜色**　选暖纸绿、书房青黛或冷灰蓝。自动生成的封面会跟着换色，笔记里原有的图片保留原样。
+- **2 调项目**　按想要的顺序输入编号，最多选 6 个。比如列表里 1 是高数、2 是英语、3 是专业课，输入 `3 1`，首页顶部就只留专业课和高数。没选的笔记仍在原处。
+
+[![学生样例实机截图，选择冷灰蓝并输入 3 1 后，顶部只显示专业课笔记和高数试卷与错题。](./assets/readme/study-personalized.webp)](./assets/readme/study-personalized.webp)
+
+每次选完都会更新首页，可以接着改。进入任一选项后，输入 `0` 恢复这一项的自动选择。每个库单独记住偏好，重跑时沿用。手动改过首页正文的话，重跑前请另存一份。
+
+<details>
+<summary><strong>命令行试跑和更多布局选项</strong></summary>
+
 ### 用命令行试跑
 
 在仓库根目录打开终端。下面的命令会新建临时副本，并在最后打印试用库的位置。
@@ -62,21 +76,21 @@
 ```sh
 demo="$(mktemp -d)/我的试用库"
 cp -R examples/02_学生党 "$demo"
-python3 generate_obsidian_home.py "$demo"
+python3 generate_obsidian_home.py "$demo" --no-menu
 printf '%s\n' "$demo"
 ```
 
-## 换个布局
+### 换个布局
 
 **同一份学生笔记，考前想按科目找资料怎么办？** 在刚才的终端里继续运行下面这行，页面底部的六张试卷卡就会换成四个科目入口。例如，点「高数试卷与错题」就能打开这组的代表笔记。
 
 ```sh
-python3 generate_obsidian_home.py "$demo" --bottom folders
+python3 generate_obsidian_home.py "$demo" --bottom folders --no-menu
 ```
 
 [![同一学生库切换为板块快览后的实机局部截图，四个入口为高数、英语、专业课和期末课程论文。](./assets/readme/study-folders.webp)](./assets/readme/study-folders.webp)
 
-还想调整哪里？把相应选项加到生成命令末尾。重跑会重写生成的首页，请先另存手动修改。
+`--no-menu` 跳过交互菜单。命令行里的 `--theme` 和 `--rail` 只对本次生成生效，不覆盖已保存的选择。
 
 | 想改的地方 | 可用选项 |
 | --- | --- |
@@ -86,12 +100,15 @@ python3 generate_obsidian_home.py "$demo" --bottom folders
 | 换配色 | `--theme` 后接 `ink` 青黛、`editorial` 暖纸绿或 `studio` 冷灰蓝 |
 | 调整用途 | `--archetype` 后接 `reading` 书影、`study` 学习、`work` 工作或 `general` 通用 |
 
+</details>
+
 <details>
 <summary><strong>运行环境、文件变动与验证方法</strong></summary>
 
 已在 macOS、Python 3.9.6 和 Obsidian 1.15.1 验证。脚本只依赖 Python 标准库。Windows 启动流程未实测。
 
 - 生成内容包括 `我的工作台首页.md`、`附件/工作台封面/` 和 `.obsidian/snippets/lazy-home.css`。
+- 在菜单中确认调整后，脚本把颜色和项目标识保存在当前库的 `.obsidian/lazy-home.json`。
 - 脚本会修改 `.obsidian/core-plugins.json` 与 `.obsidian/appearance.json`，启用 Bases 和样式。删除首页无法撤销这些变动。
 - `--pin-home` 还会写入 `.obsidian/workspace.json`。实测未能可靠固定标签，推荐使用上面的手动步骤。
 - 外链图片可能在阅读视图中发起网络请求。分享首页截图前请检查封面、待办和笔记标题。

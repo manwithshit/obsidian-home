@@ -4,13 +4,10 @@
 
 用法：
   python3 generate_obsidian_home.py /你的/Obsidian/库路径
-  python3 generate_obsidian_home.py /你的/Obsidian/库路径 --title "我的工作台" --open-hint
+  python3 generate_obsidian_home.py /你的/Obsidian/库路径 --no-menu
 
-安全承诺：
-  1. 绝不移动、重命名、修改或删除你库里任何一篇原有笔记和文件夹；
-  2. 仅新增：首页笔记 `我的工作台首页.md`、局部样式 `.obsidian/snippets/lazy-home.css`、
-     自动封面目录 `附件/工作台封面/`；
-  3. 自动开启原生核心插件 `Bases` 并启用 `lazy-home` CSS 片段（只作用于首页 `cssclasses`）。
+交互运行先生成首页，再按需换颜色、调项目。个人选择保存在当前库 .obsidian/lazy-home.json。
+试用时请使用样例副本，重跑会覆盖生成的首页、样式与封面。具体写入范围见 README。
 """
 
 from __future__ import annotations
@@ -738,6 +735,7 @@ def make_shelf_svg(
 
 @dataclass
 class RailCard:
+    key: str  # stable across changes in activity order and representative notes
     title: str
     target_rel: str  # note rel_path without .md
     subtitle: str
@@ -747,7 +745,7 @@ class RailCard:
     latest_note: str = ""
 
 
-def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: int = 4) -> List[RailCard]:
+def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: Optional[int] = 4) -> List[RailCard]:
     # Prefer active (non-archive / non-system) notes when available
     active_notes = [n for n in notes if not is_archive_or_system(n.folder_parts)]
     pool = active_notes if len(active_notes) >= 4 else notes
@@ -761,6 +759,7 @@ def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: int = 4) -> L
             root_notes.append(n)
 
     groups: Dict[str, List[NoteInfo]] = {}
+    group_type = "folder"
     if len(by_top) >= 3:
         # Check if any top folder is a dedicated active "project/drafts container" with >=3 subfolders
         project_container = None
@@ -772,7 +771,7 @@ def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: int = 4) -> L
                     break
         if project_container:
             for n in by_top[project_container]:
-                sub_key = n.folder_parts[1] if len(n.folder_parts) >= 2 else project_container
+                sub_key = "/".join(n.folder_parts[:2])
                 groups.setdefault(sub_key, []).append(n)
         else:
             groups = dict(by_top)
@@ -784,11 +783,11 @@ def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: int = 4) -> L
                     subs[n.folder_parts[1]].append(n)
             if len(subs) >= 2:
                 for sk, sns in subs.items():
-                    groups[sk] = sns
+                    groups[f"{k}/{sk}"] = sns
             else:
                 groups[k] = ns
-        if root_notes and len(groups) < limit:
-            groups["随手记"] = root_notes
+        if root_notes:
+            groups[""] = root_notes
     else:
         tag_groups: Dict[str, List[NoteInfo]] = defaultdict(list)
         for n in pool:
@@ -796,11 +795,13 @@ def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: int = 4) -> L
                 tag_groups[n.tags[0]].append(n)
         if len(tag_groups) >= 2:
             groups = dict(tag_groups)
+            group_type = "tag"
         else:
             cards: List[RailCard] = []
             for n in pool[:limit]:
                 cards.append(
                     RailCard(
+                        key="note:" + n.rel_path,
                         title=clean_display_name(n.title),
                         target_rel=n.rel_path[:-3],
                         subtitle=n.subtitle_meta or n.excerpt or "最近活跃笔记",
@@ -836,7 +837,8 @@ def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: int = 4) -> L
 
         pending = sum(len(n.tasks) for n in g_notes)
         real_img = next((n.first_image for n in g_notes if n.first_image), None)
-        display = clean_display_name(raw_name)
+        label = raw_name.split("/")[-1] if group_type == "folder" else raw_name
+        display = clean_display_name(label) or "随手记"
         sub_parts = [f"{len(g_notes)} 篇笔记"]
         if pending:
             sub_parts.append(f"{pending} 项待办")
@@ -855,6 +857,7 @@ def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: int = 4) -> L
 
         cards.append(
             RailCard(
+                key=f"{group_type}:{raw_name}",
                 title=display,
                 target_rel=target.rel_path[:-3],
                 subtitle=" · ".join(sub_parts),
@@ -865,6 +868,10 @@ def build_rail_cards(notes: List[NoteInfo], archetype: str, limit: int = 4) -> L
         )
         # Store representative newest note title in cover subtext so SVG & card bottom don't repeat
         cards[-1].latest_note = clean_display_name(g_notes[0].title)[:15]
+    counts = Counter(c.title for c in cards)
+    for c in cards:
+        if counts[c.title] > 1:
+            c.title = c.key.partition(":")[2] or "随手记"
     return cards
 
 
@@ -1093,11 +1100,18 @@ LAZY_HOME_CSS = r"""/* lazy-home.css — 0 插件 Obsidian 可视化工作台样
   border-color: transparent;
 }
 
-/* Zone 1: Top Rail Cards (auto-adapts 3 / 4 / 5 / 6 cards) */
+/* Zone 1: Top Rail Cards */
 .lazy-home [data-callout="lh-rail"] > .callout-content {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
+}
+.lazy-home [data-callout="lh-rail"] > .callout-content:has(> .callout:only-child) {
+  grid-template-columns: minmax(0, 1fr) !important;
+  max-width: 520px;
+}
+.lazy-home [data-callout="lh-rail"] > .callout-content:has(> .callout:nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .lazy-home [data-callout="lh-rail"]:has(> .callout-content > .callout:nth-child(5):last-child) > .callout-content {
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1405,8 +1419,9 @@ body:has(.workspace-leaf.mod-active .markdown-preview-view.lazy-home) .status-ba
 # 生成首页 Markdown + 封面 SVG + 安全启用 Bases & CSS
 # ---------------------------------------------------------------------------
 
-def safe_filename(prefix: str, label: str) -> str:
-    h = hashlib.md5(label.encode("utf-8")).hexdigest()[:6]
+def safe_filename(prefix: str, label: str, svg: str) -> str:
+    # Obsidian can cache images by path while the homepage is open.
+    h = hashlib.sha256(svg.encode("utf-8")).hexdigest()[:12]
     clean = re.sub(r"[^\w\u4e00-\u9fff]+", "_", label).strip("_")[:14] or "card"
     return f"{prefix}_{clean}_{h}.svg"
 
@@ -1563,32 +1578,136 @@ def build_folder_cards(notes: List[NoteInfo], limit: int = 8) -> List[Tuple[str,
     return out
 
 
+THEME_LABELS = {"editorial": "暖纸绿", "ink": "书房青黛", "studio": "冷灰蓝"}
+
+
+def read_preferences(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"无法读取个性化设置，请检查 {path}") from exc
+    if not isinstance(saved, dict):
+        raise ValueError(f"个性化设置格式有误，请检查 {path}")
+    keys = saved.get("projects", [])
+    if not (isinstance(keys, list) and len(keys) <= 6
+            and all(isinstance(k, str) for k in keys) and len(set(keys)) == len(keys)
+            and isinstance(saved.get("theme", ""), str)):
+        raise ValueError(f"个性化设置格式有误，请检查 {path}")
+    return saved
+
+
+def ask_adjustment(theme: str, shown: List[RailCard], candidates: List[RailCard]) -> Optional[Tuple[str, object]]:
+    """Return one changed preference, or None to leave the current page alone."""
+    while True:
+        print(f"\n当前颜色　{THEME_LABELS[theme]}")
+        print("顶部项目　" + (" · ".join(c.title for c in shown) or "暂无"))
+        action = input("1 换颜色　 2 调项目　 回车完成  > ").strip()
+        if not action:
+            return None
+        if action == "1":
+            colors = dict(enumerate(THEME_LABELS, 1))
+            print("　".join(f"{i} {THEME_LABELS[k]}" for i, k in colors.items()))
+            value = input("选颜色，0 恢复自动，回车返回  > ").strip()
+            if value == "0":
+                return "theme", None
+            if value in ("1", "2", "3"):
+                return "theme", colors[int(value)]
+            if value:
+                print("请输入 1、2 或 3，输入 0 恢复自动配色。")
+        elif action == "2":
+            if not candidates:
+                print("这个库还没有可选的笔记。")
+                continue
+            current = {c.key for c in shown}
+            for i, card in enumerate(candidates, 1):
+                print(f"  {i}  {card.title}" + ("  ✓" if card.key in current else ""))
+            print("按想要的顺序输入编号，最多 6 个，用空格隔开。未选的项目只从顶部隐藏。")
+            value = input("0 恢复自动，回车返回  > ").strip()
+            if value == "0":
+                return "projects", None
+            if value:
+                numbers = re.split(r"[，,、\s]+", value)
+                choices = {str(i): c.key for i, c in enumerate(candidates, 1)}
+                if (len(numbers) <= 6 and len(set(numbers)) == len(numbers)
+                        and all(n in choices for n in numbers)):
+                    return "projects", [choices[n] for n in numbers]
+                print("请输入列表中的编号，不要重复。")
+                continue
+        else:
+            print("请输入 1 或 2，也可以回车结束。")
+
+
 def generate_home(
     vault: Path,
     custom_title: Optional[str] = None,
     force_archetype: Optional[str] = None,
     theme_key: Optional[str] = None,
-    rail_limit: int = 4,
+    rail_limit: Optional[int] = None,
     bottom_mode: str = "auto",
     pin_home: bool = False,
+    interactive: bool = False,
 ) -> Dict[str, object]:
-    global PALETTES
     vault = vault.expanduser().resolve()
     if not vault.is_dir():
         raise FileNotFoundError(f"找不到目录：{vault}")
 
+    path = vault / ".obsidian" / "lazy-home.json"
+    prefs = read_preferences(path)
     notes, _ = scan_vault(vault)
     archetype = force_archetype if force_archetype in ARCHETYPES else detect_archetype(vault, notes)
-    spec = ARCHETYPES[archetype]
+    default_theme = {"reading": "ink", "work": "studio"}.get(archetype, "editorial")
+    theme = theme_key or prefs.get("theme")
+    projects = prefs.get("projects", []) if rail_limit is None else []
+    limit = 4 if rail_limit is None else max(2, min(6, rail_limit))
+    candidates = build_rail_cards(notes, archetype, None if interactive or projects else limit)
+    by_key = {c.key: c for c in candidates}
+    first_run = True
+    pinned_ok = False
+    while True:
+        chosen = theme if theme in THEMES else default_theme
+        selected = [by_key[k] for k in projects if k in by_key]
+        shown = selected or candidates[:limit]
+        result = render_home(vault, notes, archetype, chosen, shown, custom_title,
+                             bottom_mode, first_run)
+        if first_run and pin_home:
+            pinned_ok = pin_home_in_workspace(vault)
+        result["pinned_in_workspace"] = pinned_ok
+        if not interactive:
+            return result
+        if first_run:
+            print(f"\n首页已生成　{result['home']}")
+            print("在 Obsidian 打开「我的工作台首页」，点右上角书本图标切到阅读视图。调整后会重写首页。")
+            if len(selected) < len(projects):
+                print("部分项目已找不到，已跳过。" if selected else "原项目已找不到，暂时自动展示。")
+        else:
+            path.write_text(json.dumps(prefs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print("已更新，回到 Obsidian 看看效果。")
+        first_run = False
+        try:
+            change = ask_adjustment(chosen, shown, candidates)
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return result
+        if change is None:
+            return result
+        key, value = change
+        if value is None:
+            prefs.pop(key, None)
+        else:
+            prefs[key] = value
+        if key == "theme":
+            theme = value
+        else:
+            projects = value or []
 
-    # Auto-pick complementary theme per archetype when user doesn't specify --theme
-    default_theme_by_role = {
-        "reading": "ink",
-        "study": "editorial",
-        "work": "studio",
-        "general": "editorial",
-    }
-    chosen_theme = theme_key if theme_key in THEMES else default_theme_by_role.get(archetype, "editorial")
+
+def render_home(vault: Path, notes: List[NoteInfo], archetype: str, chosen_theme: str,
+                rail_cards: List[RailCard], custom_title: Optional[str], bottom_mode: str,
+                first_run: bool) -> Dict[str, object]:
+    global PALETTES
+    spec = ARCHETYPES[archetype]
     PALETTES = THEMES[chosen_theme]["palettes"]
 
     # Decide bottom module smartly when bottom_mode == "auto"
@@ -1604,11 +1723,10 @@ def generate_home(
     # Clean up old generated covers only inside our dedicated folder
     asset_dir = vault / ASSET_REL_DIR
     asset_dir.mkdir(parents=True, exist_ok=True)
-    for old_svg in asset_dir.glob("*.svg"):
-        old_svg.unlink(missing_ok=True)
+    if first_run:
+        for old_svg in asset_dir.glob("*.svg"):
+            old_svg.unlink(missing_ok=True)
 
-    rail_limit = max(2, min(6, rail_limit))
-    rail_cards = build_rail_cards(notes, archetype, limit=rail_limit)
     todo_items, total_todos = collect_todos(notes, limit=7)
     shelf_notes = pick_shelf_notes(notes, archetype, limit=6) if chosen_bottom == "gallery" else []
     folder_cards = build_folder_cards(notes, limit=8) if chosen_bottom == "folders" else []
@@ -1641,7 +1759,6 @@ def generate_home(
         for idx, card in enumerate(rail_cards):
             img_ref = card.image_rel
             if not img_ref:
-                svg_name = safe_filename("rail", card.title)
                 svg_content = make_rail_svg(
                     title=card.title,
                     badge=card.badge,
@@ -1649,7 +1766,9 @@ def generate_home(
                     palette_idx=idx,
                     motif_idx=idx,
                 )
-                (asset_dir / svg_name).write_text(svg_content, encoding="utf-8")
+                svg_name = safe_filename("rail", card.title, svg_content)
+                if not (asset_dir / svg_name).exists():
+                    (asset_dir / svg_name).write_text(svg_content, encoding="utf-8")
                 img_ref = (ASSET_REL_DIR / svg_name).as_posix()
             md.extend([
                 f"> > [!lh-item-{idx}]",
@@ -1720,7 +1839,6 @@ def generate_home(
 
             img_ref = n.first_image
             if not img_ref:
-                svg_name = safe_filename("shelf", display_title)
                 svg_content = make_shelf_svg(
                     title=display_title,
                     top_tag=top_tag,
@@ -1728,7 +1846,9 @@ def generate_home(
                     style_kind=spec["shelf_style"],
                     palette_idx=(idx + 1) % len(PALETTES),
                 )
-                (asset_dir / svg_name).write_text(svg_content, encoding="utf-8")
+                svg_name = safe_filename("shelf", display_title, svg_content)
+                if not (asset_dir / svg_name).exists():
+                    (asset_dir / svg_name).write_text(svg_content, encoding="utf-8")
                 img_ref = (ASSET_REL_DIR / svg_name).as_posix()
 
             card_meta = f"★ {n.rating} · {folder_label}" if n.rating else (n.subtitle_meta or folder_label)
@@ -1765,8 +1885,11 @@ def generate_home(
     # Write homepage & obsidian config
     home_path = vault / HOME_FILENAME
     home_path.write_text("\n".join(md).rstrip() + "\n", encoding="utf-8")
-    ensure_obsidian_config(vault, chosen_theme)
-    pinned_ok = pin_home_in_workspace(vault) if pin_home else False
+    if first_run:
+        ensure_obsidian_config(vault, chosen_theme)
+    else:
+        snippet = vault / ".obsidian" / "snippets" / f"{CSS_SNIPPET_NAME}.css"
+        snippet.write_text(build_theme_css(chosen_theme), encoding="utf-8")
 
     real_img_used = sum(1 for c in rail_cards if c.image_rel) + sum(1 for n in shelf_notes if n.first_image)
     return {
@@ -1775,7 +1898,6 @@ def generate_home(
         "archetype": archetype,
         "theme": chosen_theme,
         "bottom_module": chosen_bottom,
-        "pinned_in_workspace": pinned_ok,
         "title": title,
         "notes_count": len(notes),
         "rail_count": len(rail_cards),
@@ -1793,9 +1915,10 @@ def main() -> int:
     parser.add_argument("--title", help="自定义首页主标题（可选）")
     parser.add_argument("--archetype", choices=list(ARCHETYPES.keys()), help="强制指定风格语义（默认自动识别）")
     parser.add_argument("--theme", choices=list(THEMES.keys()), help="切换预设配色主题：editorial / ink / studio（默认随角色自动匹配）")
-    parser.add_argument("--rail", type=int, default=4, help="顶部核心卡片数量（2–6，默认 4）")
+    parser.add_argument("--rail", type=int, help="顶部核心卡片数量（2–6，默认 4）")
     parser.add_argument("--bottom", choices=["auto", "gallery", "folders", "tags", "none"], default="auto", help="底栏模块：auto / gallery(画廊) / folders(板块快览) / tags(高频标签) / none(极简隐藏)")
     parser.add_argument("--pin-home", action="store_true", help="将首页以阅读模式并固定在左上角首标签（不关闭原有标签）")
+    parser.add_argument("--no-menu", action="store_true", help="只生成，不显示个性化菜单")
     args = parser.parse_args()
 
     vault_arg = args.vault
@@ -1807,24 +1930,22 @@ def main() -> int:
         print("未输入目录，已退出。")
         return 1
 
-    res = generate_home(
-        Path(vault_arg),
-        custom_title=args.title,
-        force_archetype=args.archetype,
-        theme_key=args.theme,
-        rail_limit=args.rail,
-        bottom_mode=args.bottom,
-        pin_home=args.pin_home,
-    )
-    print(json.dumps(res, ensure_ascii=False, indent=2))
-    print("\n✅ 首版专属工作台首页已生成！")
-    print(f"   首页文件：{res['home']}")
-    print("   👉 下一步：在 Obsidian 打开该笔记，点右上角「书本图标」或按 ⌘E 切到阅读视图，再右键标签页点「固定」。")
-    print("\n🎛️  想微调模块？可以直接追加参数重跑（不会动原笔记）：")
-    print("   • 顶部放 5 或 6 个项目卡：  --rail 5  或  --rail 6")
-    print("   • 更换底部模块：            --bottom folders(板块快览) / gallery(海报画廊) / tags(高频标签) / none(极简两区)")
-    print("   • 更换整套配色：            --theme editorial(暖纸绿) / ink(书房青黛) / studio(冷灰钴蓝)")
-    print("   • 自动钉在左上角首标签：    --pin-home")
+    interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.no_menu
+    try:
+        res = generate_home(
+            Path(vault_arg),
+            custom_title=args.title,
+            force_archetype=args.archetype,
+            theme_key=args.theme,
+            rail_limit=args.rail,
+            bottom_mode=args.bottom,
+            pin_home=args.pin_home,
+            interactive=interactive,
+        )
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+    if not interactive:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0
 
 

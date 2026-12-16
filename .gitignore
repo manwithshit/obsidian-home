@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+.obsidian/
+.trash/
+examples/*/我的工作台首页.md
+examples/*/附件/工作台封面/
+*.zip

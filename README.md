@@ -5,7 +5,7 @@
 <p align="center">
   <strong>昨天写到哪儿了？打开首页，点回那篇笔记。</strong><br>
   Obsidian Home 从已有的 Markdown 笔记里提取常用入口和待办，用内置 Bases 展示最近编辑。<br>
-  <sub>本地运行 · 无需社区插件 · 以下均为 Obsidian 实机截图，内容来自三个示例库</sub>
+  <sub>支持 macOS 与 Windows · 本地运行 · 无需社区插件 · 以下均为 Obsidian 实机截图，内容来自三个示例库</sub>
 </p>
 
 <p align="center">
@@ -44,11 +44,13 @@
 
 > **预览版请使用样例副本。** 当前脚本可能覆盖同名首页和样式、删除封面目录中的 SVG，遇到损坏的配置也会重写文件。请勿直接指向日常使用的库。详见[审查记录](./docs/REVIEW.md)。
 
-### 在 Mac 上打开第一张首页
+### 在 Mac / Windows 上打开第一张首页
 
 1. **选一个样例。** 下载并解压本仓库，在 `examples` 里挑一个文件夹，复制到桌面。把副本改名为「我的试用库」。
-2. **生成首页。** 双击仓库里的 [一键生成首页.command](./一键生成首页.command)，把桌面上的副本拖进终端窗口，按回车。启动器使用 `/usr/bin/python3`。
-3. **打开试用库。** 在 Obsidian 选择「打开本地仓库」，选中刚才的副本。点左侧的「我的工作台首页」。如果看见蓝色引用块，点右上角书本图标，或按 ⌘E 切换到阅读视图。
+2. **生成首页。**
+   - **macOS**：双击仓库里的 [一键生成首页.command](./一键生成首页.command)，把桌面上的副本拖进窗口，按回车（使用系统自带 `/usr/bin/python3` 或已安装的 `python3`）。
+   - **Windows**：先确认已安装 Python 3（安装时勾选 `Add python.exe to PATH`），然后双击 [一键生成首页.bat](./一键生成首页.bat)，把桌面上的副本拖进窗口按回车（也可以直接把文件夹拖到 `.bat` 图标上）。
+3. **打开试用库。** 在 Obsidian 选择「打开本地仓库」，选中刚才的副本。点左侧的「我的工作台首页」。如果看见蓝色引用块，点右上角书本图标，或按 `⌘E`（Windows 为 `Ctrl+E`）切换到阅读视图。
 4. **留一个回来的入口。** 右键顶部的首页标签，选择「固定」。打开其他笔记后，点这个标签就能回来。
 
 [图 1 · 切换阅读视图](./docs/上手图解/指引01_切到阅读视图.png)　[图 2 · 找到固定选项](./docs/上手图解/指引02_固定首页标签.png)　[图 3 · 回到首页](./docs/上手图解/指引03_固定后随时一键回首页.png)
@@ -105,7 +107,7 @@ python3 generate_obsidian_home.py "$demo" --bottom folders --no-menu
 <details>
 <summary><strong>运行环境、文件变动与验证方法</strong></summary>
 
-已在 macOS、Python 3.9.6 和 Obsidian 1.15.1 验证。脚本只依赖 Python 标准库。Windows 启动流程未实测。
+核心生成器仅依赖 Python 3.8+ 标准库，支持 macOS（[一键生成首页.command](./一键生成首页.command)）与 Windows（[一键生成首页.bat](./一键生成首页.bat)）。已在 macOS、Python 3.9.6 和 Obsidian 1.15.1 实机验证；Windows 启动器已按 UTF-8 / CRLF 编写并兼容路径拖拽，暂未在 Windows 真机实测。
 
 - 生成内容包括 `我的工作台首页.md`、`附件/工作台封面/` 和 `.obsidian/snippets/lazy-home.css`。
 - 在菜单中确认调整后，脚本把颜色和项目标识保存在当前库的 `.obsidian/lazy-home.json`。

@@ -1579,6 +1579,110 @@ def build_folder_cards(notes: List[NoteInfo], limit: int = 8) -> List[Tuple[str,
 
 
 THEME_LABELS = {"editorial": "暖纸绿", "ink": "书房青黛", "studio": "冷灰蓝"}
+THEME_DESCS = {
+    "editorial": "温暖手账风",
+    "ink": "沉静阅读感",
+    "studio": "清爽工作台",
+}
+# Low-saturation 256-color codes that stay legible on both light & dark terminals
+THEME_ANSI = {"editorial": "38;5;71", "ink": "38;5;67", "studio": "38;5;68"}
+
+
+class _UI:
+    """Gentle rounded-card terminal styling using Python stdlib only."""
+
+    def __init__(self) -> None:
+        self.color = self._init_color()
+
+    @staticmethod
+    def _init_color() -> bool:
+        if hasattr(sys.stdout, "reconfigure"):
+            try:
+                sys.stdout.reconfigure(encoding="utf-8")
+            except Exception:
+                pass
+        if not sys.stdout.isatty() or os.environ.get("NO_COLOR"):
+            return False
+        if os.name == "nt":
+            try:
+                import ctypes
+                kernel32 = ctypes.windll.kernel32
+                handle = kernel32.GetStdHandle(-11)
+                mode = ctypes.c_uint32()
+                if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+                    kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+            except Exception:
+                return False
+        return True
+
+    def paint(self, text: str, code: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if self.color else text
+
+    def bold(self, text: str) -> str:
+        return self.paint(text, "1")
+
+    def dim(self, text: str) -> str:
+        return self.paint(text, "38;5;244")
+
+    def sage(self, text: str) -> str:
+        return self.paint(text, "38;5;71")
+
+    def warm(self, text: str) -> str:
+        return self.paint(text, "38;5;173")
+
+    def dot(self, theme_key: str) -> str:
+        code = THEME_ANSI.get(theme_key, "38;5;71")
+        return self.paint("●", code)
+
+    def clear(self) -> None:
+        if self.color:
+            sys.stdout.write("\033[2J\033[H")
+            sys.stdout.flush()
+
+    def set_title(self, title: str) -> None:
+        if self.color:
+            sys.stdout.write(f"\033]0;{title}\007")
+            sys.stdout.flush()
+
+    def banner(self) -> None:
+        bar = self.sage("╭─")
+        pipe = self.sage("│")
+        foot = self.sage("╰" + "─" * 44)
+        print()
+        print(f"  {bar} 🏡 {self.bold('Obsidian Home · 首页生成器')}")
+        print(f"  {pipe}  {self.dim('0 插件，把你的笔记库变成专属工作台')}")
+        print(f"  {foot}")
+        print()
+
+    def summary_card(self, vault_name: str, theme: str, shown: List[RailCard], first_run: bool) -> None:
+        bar = self.sage("╭─")
+        pipe = self.sage("│")
+        foot = self.sage("╰" + "─" * 46)
+        heading = "✨ 首页已经生成好啦！" if first_run else "✓ 已实时更新，切回 Obsidian 看一眼吧～"
+        proj_line = " · ".join(c.title for c in shown) or "暂无"
+        print(f"  {bar} {self.bold(heading)}")
+        print(f"  {pipe}  📄 {vault_name} / {HOME_FILENAME}")
+        print(f"  {pipe}  🎨 当前配色  {self.dot(theme)} {self.bold(THEME_LABELS[theme])}")
+        print(f"  {pipe}  📌 顶部卡片  {proj_line}")
+        print(f"  {foot}")
+        if first_run:
+            shortcut = "Ctrl+E" if os.name == "nt" else "⌘E"
+            print(f"  {self.dim(f'💡 在 Obsidian 打开「我的工作台首页」，点右上角书本图标（或按 {shortcut}）切阅读视图')}")
+
+    def prompt(self, label: str) -> str:
+        if label:
+            print(f"  {label}")
+        return input(f"  {self.sage('›')} ").strip()
+
+
+def clean_dragged_path(raw: str) -> str:
+    """Clean a folder path dragged into macOS Terminal or Windows cmd/PowerShell."""
+    text = raw.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        return text[1:-1].strip()
+    if os.name == "nt":
+        return text.strip("\"'").strip()
+    return re.sub(r"\\([ '\"()&\[\];$!])", r"\1", text).strip()
 
 
 def read_preferences(path: Path) -> dict:
@@ -1598,33 +1702,52 @@ def read_preferences(path: Path) -> dict:
     return saved
 
 
-def ask_adjustment(theme: str, shown: List[RailCard], candidates: List[RailCard]) -> Optional[Tuple[str, object]]:
+def ask_adjustment(
+    theme: str,
+    shown: List[RailCard],
+    candidates: List[RailCard],
+    ui: Optional[_UI] = None,
+) -> Optional[Tuple[str, object]]:
     """Return one changed preference, or None to leave the current page alone."""
+    ui = ui or _UI()
     while True:
-        print(f"\n当前颜色　{THEME_LABELS[theme]}")
-        print("顶部项目　" + (" · ".join(c.title for c in shown) or "暂无"))
-        action = input("1 换颜色　 2 调项目　 回车完成  > ").strip()
+        print()
+        print(
+            f"  {ui.bold('[1]')} 🎨 换颜色    "
+            f"{ui.bold('[2]')} 📌 调项目    "
+            f"{ui.dim('[回车] 直接完成')}"
+        )
+        action = ui.prompt("")
         if not action:
             return None
         if action == "1":
             colors = dict(enumerate(THEME_LABELS, 1))
-            print("　".join(f"{i} {THEME_LABELS[k]}" for i, k in colors.items()))
-            value = input("选颜色，0 恢复自动，回车返回  > ").strip()
+            print()
+            print(f"  {ui.bold('选一套喜欢的配色：')}")
+            for i, key in colors.items():
+                mark = f"  {ui.sage('✓ 当前')}" if key == theme else ""
+                print(
+                    f"    {ui.bold(f'[{i}]')} {ui.dot(key)} {THEME_LABELS[key]:　<4}"
+                    f"  {ui.dim(THEME_DESCS[key])}{mark}"
+                )
+            value = ui.prompt(ui.dim("输入 1–3 立即换色，0 恢复默认，回车返回"))
             if value == "0":
                 return "theme", None
             if value in ("1", "2", "3"):
                 return "theme", colors[int(value)]
             if value:
-                print("请输入 1、2 或 3，输入 0 恢复自动配色。")
+                print(f"  {ui.warm('请输入 1、2 或 3 哦，输入 0 可恢复默认配色。')}")
         elif action == "2":
             if not candidates:
-                print("这个库还没有可选的笔记。")
+                print(f"  {ui.warm('这个库里还没有可选的项目笔记。')}")
                 continue
             current = {c.key for c in shown}
+            print()
+            print(f"  {ui.bold('挑你想放在最上面的项目（最多 6 个）：')}")
             for i, card in enumerate(candidates, 1):
-                print(f"  {i}  {card.title}" + ("  ✓" if card.key in current else ""))
-            print("按想要的顺序输入编号，最多 6 个，用空格隔开。未选的项目只从顶部隐藏。")
-            value = input("0 恢复自动，回车返回  > ").strip()
+                mark = f"  {ui.sage('✓')}" if card.key in current else ""
+                print(f"    {ui.bold(f'{i:>2}')}  {card.title}{mark}")
+            value = ui.prompt(ui.dim("按顺序输入编号并用空格隔开（如 3 1）；0 恢复默认，回车返回"))
             if value == "0":
                 return "projects", None
             if value:
@@ -1633,10 +1756,10 @@ def ask_adjustment(theme: str, shown: List[RailCard], candidates: List[RailCard]
                 if (len(numbers) <= 6 and len(set(numbers)) == len(numbers)
                         and all(n in choices for n in numbers)):
                     return "projects", [choices[n] for n in numbers]
-                print("请输入列表中的编号，不要重复。")
+                print(f"  {ui.warm('请输入上面列表里的编号，不要重复哦。')}")
                 continue
         else:
-            print("请输入 1 或 2，也可以回车结束。")
+            print(f"  {ui.warm('输入 1 换颜色、2 调项目，或直接回车结束就好～')}")
 
 
 def generate_home(
@@ -1665,6 +1788,7 @@ def generate_home(
     by_key = {c.key: c for c in candidates}
     first_run = True
     pinned_ok = False
+    ui = _UI() if interactive else None
     while True:
         chosen = theme if theme in THEMES else default_theme
         selected = [by_key[k] for k in projects if k in by_key]
@@ -1676,21 +1800,25 @@ def generate_home(
         result["pinned_in_workspace"] = pinned_ok
         if not interactive:
             return result
-        if first_run:
-            print(f"\n首页已生成　{result['home']}")
-            print("在 Obsidian 打开「我的工作台首页」，点右上角书本图标切到阅读视图。调整后会重写首页。")
-            if len(selected) < len(projects):
-                print("部分项目已找不到，已跳过。" if selected else "原项目已找不到，暂时自动展示。")
-        else:
+        assert ui is not None
+        if not first_run:
             path.write_text(json.dumps(prefs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            print("已更新，回到 Obsidian 看看效果。")
+        ui.clear()
+        ui.banner()
+        ui.summary_card(vault.name, chosen, shown, first_run)
+        if first_run and len(selected) < len(projects):
+            msg = "部分之前选过的项目已找不到，已自动跳过。" if selected else "之前选过的项目已找不到，暂时恢复自动展示。"
+            print(f"  {ui.warm(msg)}")
         first_run = False
         try:
-            change = ask_adjustment(chosen, shown, candidates)
+            change = ask_adjustment(chosen, shown, candidates, ui=ui)
         except (EOFError, KeyboardInterrupt):
             print()
             return result
         if change is None:
+            print()
+            print(f"  {ui.sage('🎉 搞定！你的偏好已经记住，下次打开会自动沿用～')}")
+            print()
             return result
         key, value = change
         if value is None:
@@ -1921,16 +2049,38 @@ def main() -> int:
     parser.add_argument("--no-menu", action="store_true", help="只生成，不显示个性化菜单")
     args = parser.parse_args()
 
-    vault_arg = args.vault
+    interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.no_menu
+    ui = _UI() if interactive else None
+    if ui is not None:
+        ui.set_title("🏡 Obsidian Home · 首页生成器")
+        ui.clear()
+        ui.banner()
+
+    vault_arg = clean_dragged_path(args.vault) if args.vault else ""
     if not vault_arg:
-        print("请把你的 Obsidian 笔记库文件夹拖到这里，然后按回车：")
-        vault_arg = input("> ").strip().strip("\"'").replace("\\ ", " ")
+        if ui is not None:
+            while True:
+                try:
+                    raw = ui.prompt("📂 把你的 Obsidian 笔记库文件夹直接拖进来，按回车就好：")
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    return 0
+                vault_arg = clean_dragged_path(raw)
+                if not vault_arg:
+                    print(f"  {ui.dim('没有检测到文件夹，关掉窗口或下次再试就好～')}")
+                    return 0
+                if Path(vault_arg).expanduser().is_dir():
+                    break
+                print(f"  {ui.warm('没找到这个文件夹哦，确认拖的是整个笔记库目录再试一次：')}")
+                print()
+        else:
+            print("请把你的 Obsidian 笔记库文件夹拖到这里，然后按回车：")
+            vault_arg = clean_dragged_path(input("> "))
 
     if not vault_arg:
         print("未输入目录，已退出。")
         return 1
 
-    interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.no_menu
     try:
         res = generate_home(
             Path(vault_arg),
@@ -1943,6 +2093,9 @@ def main() -> int:
             interactive=interactive,
         )
     except (ValueError, OSError) as exc:
+        if ui is not None:
+            print(f"\n  {ui.warm(f'有点小状况：{exc}')}\n")
+            return 1
         parser.error(str(exc))
     if not interactive:
         print(json.dumps(res, ensure_ascii=False, indent=2))

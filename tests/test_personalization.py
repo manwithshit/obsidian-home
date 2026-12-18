@@ -93,3 +93,8 @@ class Personalization(unittest.TestCase):
         res = subprocess.run(cmd + ["--no-menu"], capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(res.stdout)["theme"], "ink")
         self.assertEqual(self.projects(), list("FC"))
+
+    def test_clean_dragged_path_handles_mac_and_windows_quotes(self):
+        self.assertEqual(g.clean_dragged_path(r"/Users/demo/my\ vault\ \(1\) "), "/Users/demo/my vault (1)")
+        self.assertEqual(g.clean_dragged_path('"C:\\Users\\Demo\\My Vault" '), "C:\\Users\\Demo\\My Vault")
+        self.assertEqual(g.clean_dragged_path("'/Users/demo/读书 库'"), "/Users/demo/读书 库")

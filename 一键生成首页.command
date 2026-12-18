@@ -1,23 +1,24 @@
 #!/bin/zsh
 set -eu
 BASE_DIR="${0:A:h}"
-clear
-echo "=================================================="
-echo "  一键生成专属 Obsidian 可视化工作台首页（0 插件版）"
-echo "=================================================="
-echo ""
-echo "把你的 Obsidian 笔记库文件夹直接拖进这个窗口，然后按回车："
-read -r VAULT_PATH
-VAULT_PATH="${VAULT_PATH//\\ / }"
-VAULT_PATH="${VAULT_PATH#\'}"
-VAULT_PATH="${VAULT_PATH%\'}"
-VAULT_PATH="${VAULT_PATH#\"}"
-VAULT_PATH="${VAULT_PATH%\"}"
-VAULT_PATH="$(echo "$VAULT_PATH" | sed 's/[[:space:]]*$//')"
 
-if [[ -z "$VAULT_PATH" ]]; then
-  echo "未检测到文件夹路径，已退出。"
+PY_BIN=""
+if [[ -x "/usr/bin/python3" ]]; then
+  PY_BIN="/usr/bin/python3"
+elif command -v python3 >/dev/null 2>&1; then
+  PY_BIN="$(command -v python3)"
+fi
+
+if [[ -z "$PY_BIN" ]]; then
+  echo ""
+  echo "  未检测到 Python 3，请先安装后再双击运行。"
+  echo "  安装方式：在终端运行 xcode-select --install 或前往 https://www.python.org/downloads/"
+  echo ""
   exit 1
 fi
 
-exec /usr/bin/python3 "$BASE_DIR/generate_obsidian_home.py" "$VAULT_PATH"
+if [[ $# -gt 0 ]]; then
+  exec "$PY_BIN" "$BASE_DIR/generate_obsidian_home.py" "$@"
+else
+  exec "$PY_BIN" "$BASE_DIR/generate_obsidian_home.py"
+fi

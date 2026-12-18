@@ -18,12 +18,14 @@ import html
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 HOME_FILENAME = "我的工作台首页.md"
 CSS_SNIPPET_NAME = "lazy-home"
@@ -1654,7 +1656,14 @@ class _UI:
         print(f"  {foot}")
         print()
 
-    def summary_card(self, vault_name: str, theme: str, shown: List[RailCard], first_run: bool) -> None:
+    def summary_card(
+        self,
+        vault_name: str,
+        theme: str,
+        shown: List[RailCard],
+        first_run: bool,
+        open_note: str = "",
+    ) -> None:
         bar = self.sage("╭─")
         pipe = self.sage("│")
         foot = self.sage("╰" + "─" * 46)
@@ -1666,8 +1675,11 @@ class _UI:
         print(f"  {pipe}  📌 顶部卡片  {proj_line}")
         print(f"  {foot}")
         if first_run:
-            shortcut = "Ctrl+E" if os.name == "nt" else "⌘E"
-            print(f"  {self.dim(f'💡 在 Obsidian 打开「我的工作台首页」，点右上角书本图标（或按 {shortcut}）切阅读视图')}")
+            if open_note:
+                print(f"  {self.dim(open_note)}")
+            else:
+                shortcut = "Ctrl+E" if os.name == "nt" else "⌘E"
+                print(f"  {self.dim(f'💡 在 Obsidian 点「打开本地仓库」选择此文件夹，按 {shortcut} 切阅读视图（不要直接双击 .md）')}")
 
     def prompt(self, label: str) -> str:
         if label:
@@ -1762,6 +1774,201 @@ def ask_adjustment(
             print(f"  {ui.warm('输入 1 换颜色、2 调项目，或直接回车结束就好～')}")
 
 
+def _norm_vault_path(p: Path) -> str:
+    resolved = str(p.expanduser().resolve())
+    return os.path.normcase(resolved) if os.name == "nt" else resolved
+
+
+def ensure_fresh_reading_workspace(vault: Path) -> bool:
+    """For a brand-new vault with no workspace.json yet, pre-open the homepage in Reading View."""
+    obs_dir = vault / ".obsidian"
+    ws_path = obs_dir / "workspace.json"
+    if ws_path.exists():
+        return False
+    obs_dir.mkdir(parents=True, exist_ok=True)
+    ws = {
+        "main": {
+            "id": "lh-main-split",
+            "type": "split",
+            "children": [
+                {
+                    "id": "lh-main-tabs",
+                    "type": "tabs",
+                    "children": [
+                        {
+                            "id": "lh-home-leaf",
+                            "type": "leaf",
+                            "pinned": True,
+                            "state": {
+                                "type": "markdown",
+                                "state": {
+                                    "file": HOME_FILENAME,
+                                    "mode": "preview",
+                                    "source": False,
+                                },
+                                "pinned": True,
+                                "icon": "lucide-file",
+                                "title": Path(HOME_FILENAME).stem,
+                            },
+                        }
+                    ],
+                }
+            ],
+            "direction": "vertical",
+        },
+        "left": {
+            "id": "lh-left-split",
+            "type": "split",
+            "children": [
+                {
+                    "id": "lh-left-tabs",
+                    "type": "tabs",
+                    "children": [
+                        {
+                            "id": "lh-files-leaf",
+                            "type": "leaf",
+                            "state": {
+                                "type": "file-explorer",
+                                "state": {"sortOrder": "alphabetical"},
+                                "icon": "lucide-folder-closed",
+                                "title": "文件列表",
+                            },
+                        }
+                    ],
+                }
+            ],
+            "direction": "horizontal",
+            "width": 260,
+            "collapsed": True,
+        },
+        "right": {
+            "id": "lh-right-split",
+            "type": "split",
+            "children": [],
+            "direction": "horizontal",
+            "width": 300,
+            "collapsed": True,
+        },
+        "active": "lh-home-leaf",
+        "lastOpenFiles": [HOME_FILENAME],
+    }
+    ws_path.write_text(json.dumps(ws, ensure_ascii=False, indent=2), encoding="utf-8")
+    return True
+
+
+def _obsidian_config_path() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "obsidian" / "obsidian.json"
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA", str(Path.home()))) / "obsidian" / "obsidian.json"
+    return Path.home() / ".config" / "obsidian" / "obsidian.json"
+
+
+def find_registered_obsidian_vault(vault: Path) -> Optional[str]:
+    cfg_path = _obsidian_config_path()
+    if not cfg_path.is_file():
+        return None
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    vaults = data.get("vaults") if isinstance(data, dict) else None
+    if not isinstance(vaults, dict):
+        return None
+    target = _norm_vault_path(vault)
+    for vid, entry in vaults.items():
+        if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+            try:
+                if _norm_vault_path(Path(entry["path"])) == target:
+                    return str(vid)
+            except OSError:
+                continue
+    return None
+
+
+def _activate_mac_preview_process(app_bin: str, profile_dir: Path) -> bool:
+    expected = f"{app_bin} --user-data-dir={profile_dir}"
+    try:
+        ps_out = subprocess.check_output(["/bin/ps", "ax", "-o", "pid=,command="], text=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    for line in ps_out.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2 and parts[1] == expected:
+            pid = parts[0]
+            script = (
+                'ObjC.import("AppKit"); '
+                f'var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}); '
+                'if (app) app.activateWithOptions(3);'
+            )
+            subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+    return False
+
+
+def open_in_obsidian(vault: Path, home_path: Path) -> Tuple[bool, str]:
+    """Open the generated vault homepage directly in Obsidian (Vault mode so CSS/Bases load)."""
+    ensure_fresh_reading_workspace(vault)
+    shortcut = "Ctrl+E" if os.name == "nt" else "⌘E"
+
+    # Case 1: Vault is already registered in user's Obsidian -> open via official obsidian:// URI
+    if find_registered_obsidian_vault(vault):
+        uri = f"obsidian://open?path={quote(str(home_path.resolve()), safe='')}"
+        try:
+            if sys.platform == "darwin":
+                subprocess.Popen(["/usr/bin/open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            elif os.name == "nt":
+                os.startfile(uri)  # type: ignore[attr-defined]
+            else:
+                subprocess.Popen(["xdg-open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True, f"🚀 已在 Obsidian 中自动打开「我的工作台首页」（如见蓝框按 {shortcut} 切阅读视图）"
+        except OSError:
+            pass
+
+    # Case 2: Fresh folder not yet registered -> launch an isolated preview profile so CSS & Bases work immediately
+    vault_id = hashlib.sha1(str(vault.resolve()).encode("utf-8")).hexdigest()[:16]
+    ts_ms = int(datetime.now().timestamp() * 1000)
+
+    if sys.platform == "darwin":
+        app = next((p for p in (Path("/Applications/Obsidian.app"), Path.home() / "Applications/Obsidian.app")
+                    if p.is_dir()), None)
+        if app is not None:
+            profile = Path.home() / "Library" / "Application Support" / "Obsidian-Home-Preview" / vault_id
+            profile.mkdir(parents=True, exist_ok=True)
+            (profile / "obsidian.json").write_text(
+                json.dumps({"vaults": {vault_id: {"path": str(vault.resolve()), "ts": ts_ms, "open": True}}},
+                           ensure_ascii=False),
+                encoding="utf-8",
+            )
+            app_bin = str(app / "Contents" / "MacOS" / "Obsidian")
+            if not _activate_mac_preview_process(app_bin, profile):
+                subprocess.Popen(
+                    ["/usr/bin/open", "-na", str(app), "--args", f"--user-data-dir={profile}"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            return True, "🚀 已自动打开 Obsidian 工作台（阅读视图 + 样式已就绪，左侧敲 1/2 可实时看变化）"
+
+    elif os.name == "nt":
+        local_app = Path(os.environ.get("LOCALAPPDATA", ""))
+        exe = next((p for p in (local_app / "Programs" / "Obsidian" / "Obsidian.exe",
+                                local_app / "Obsidian" / "Obsidian.exe") if p.is_file()), None)
+        if exe is not None:
+            profile = local_app / "Obsidian-Home-Preview" / vault_id
+            profile.mkdir(parents=True, exist_ok=True)
+            (profile / "obsidian.json").write_text(
+                json.dumps({"vaults": {vault_id: {"path": str(vault.resolve()), "ts": ts_ms, "open": True}}},
+                           ensure_ascii=False),
+                encoding="utf-8",
+            )
+            subprocess.Popen([str(exe), f"--user-data-dir={profile}"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True, "🚀 已自动打开 Obsidian 工作台（阅读视图 + 样式已就绪，敲 1/2 可实时看变化）"
+
+    return False, f"💡 请打开 Obsidian →「打开本地仓库」选择此文件夹（不要直接双击 .md，按 {shortcut} 切阅读视图）"
+
+
 def generate_home(
     vault: Path,
     custom_title: Optional[str] = None,
@@ -1771,6 +1978,7 @@ def generate_home(
     bottom_mode: str = "auto",
     pin_home: bool = False,
     interactive: bool = False,
+    auto_open: bool = False,
 ) -> Dict[str, object]:
     vault = vault.expanduser().resolve()
     if not vault.is_dir():
@@ -1788,6 +1996,7 @@ def generate_home(
     by_key = {c.key: c for c in candidates}
     first_run = True
     pinned_ok = False
+    open_note = ""
     ui = _UI() if interactive else None
     while True:
         chosen = theme if theme in THEMES else default_theme
@@ -1798,6 +2007,8 @@ def generate_home(
         if first_run and pin_home:
             pinned_ok = pin_home_in_workspace(vault)
         result["pinned_in_workspace"] = pinned_ok
+        if first_run and auto_open:
+            _, open_note = open_in_obsidian(vault, Path(str(result["home"])))
         if not interactive:
             return result
         assert ui is not None
@@ -1805,7 +2016,7 @@ def generate_home(
             path.write_text(json.dumps(prefs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         ui.clear()
         ui.banner()
-        ui.summary_card(vault.name, chosen, shown, first_run)
+        ui.summary_card(vault.name, chosen, shown, first_run, open_note=open_note)
         if first_run and len(selected) < len(projects):
             msg = "部分之前选过的项目已找不到，已自动跳过。" if selected else "之前选过的项目已找不到，暂时恢复自动展示。"
             print(f"  {ui.warm(msg)}")
@@ -2047,6 +2258,7 @@ def main() -> int:
     parser.add_argument("--bottom", choices=["auto", "gallery", "folders", "tags", "none"], default="auto", help="底栏模块：auto / gallery(画廊) / folders(板块快览) / tags(高频标签) / none(极简隐藏)")
     parser.add_argument("--pin-home", action="store_true", help="将首页以阅读模式并固定在左上角首标签（不关闭原有标签）")
     parser.add_argument("--no-menu", action="store_true", help="只生成，不显示个性化菜单")
+    parser.add_argument("--no-open", action="store_true", help="生成后不自动拉起 Obsidian")
     args = parser.parse_args()
 
     interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.no_menu
@@ -2091,6 +2303,7 @@ def main() -> int:
             bottom_mode=args.bottom,
             pin_home=args.pin_home,
             interactive=interactive,
+            auto_open=interactive and not args.no_open,
         )
     except (ValueError, OSError) as exc:
         if ui is not None:

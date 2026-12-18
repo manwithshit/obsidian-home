@@ -98,3 +98,14 @@ class Personalization(unittest.TestCase):
         self.assertEqual(g.clean_dragged_path(r"/Users/demo/my\ vault\ \(1\) "), "/Users/demo/my vault (1)")
         self.assertEqual(g.clean_dragged_path('"C:\\Users\\Demo\\My Vault" '), "C:\\Users\\Demo\\My Vault")
         self.assertEqual(g.clean_dragged_path("'/Users/demo/读书 库'"), "/Users/demo/读书 库")
+
+    def test_fresh_reading_workspace_never_overwrites_existing(self):
+        ws = self.vault / ".obsidian" / "workspace.json"
+        self.assertTrue(g.ensure_fresh_reading_workspace(self.vault))
+        data = json.loads(ws.read_text(encoding="utf-8"))
+        leaf = data["main"]["children"][0]["children"][0]
+        self.assertEqual(leaf["state"]["state"]["mode"], "preview")
+        self.assertTrue(leaf["pinned"])
+        ws.write_text('{"keep": true}', encoding="utf-8")
+        self.assertFalse(g.ensure_fresh_reading_workspace(self.vault))
+        self.assertEqual(json.loads(ws.read_text(encoding="utf-8")), {"keep": True})

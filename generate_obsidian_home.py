@@ -18,6 +18,7 @@ import html
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -1693,11 +1694,19 @@ class _UI:
 def clean_dragged_path(raw: str) -> str:
     """Clean a folder path dragged into macOS Terminal or Windows cmd/PowerShell."""
     text = raw.strip()
+    if not text:
+        return ""
     if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
         return text[1:-1].strip()
     if os.name == "nt":
         return text.strip("\"'").strip()
-    return re.sub(r"\\([ '\"()&\[\];$!])", r"\1", text).strip()
+    try:
+        parts = shlex.split(text)
+        if len(parts) == 1:
+            return parts[0].strip()
+    except ValueError:
+        pass
+    return re.sub(r"\\([^/])", r"\1", text).strip()
 
 
 def read_preferences(path: Path) -> dict:

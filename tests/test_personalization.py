@@ -96,6 +96,10 @@ class Personalization(unittest.TestCase):
 
     def test_clean_dragged_path_handles_mac_and_windows_quotes(self):
         self.assertEqual(g.clean_dragged_path(r"/Users/demo/my\ vault\ \(1\) "), "/Users/demo/my vault (1)")
+        self.assertEqual(
+            g.clean_dragged_path(r"/Users/demo/Library/Mobile\ Documents/iCloud\~md\~obsidian/Documents/ObsidianMac "),
+            "/Users/demo/Library/Mobile Documents/iCloud~md~obsidian/Documents/ObsidianMac",
+        )
         self.assertEqual(g.clean_dragged_path('"C:\\Users\\Demo\\My Vault" '), "C:\\Users\\Demo\\My Vault")
         self.assertEqual(g.clean_dragged_path("'/Users/demo/读书 库'"), "/Users/demo/读书 库")
 

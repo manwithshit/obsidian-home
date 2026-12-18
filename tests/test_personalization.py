@@ -109,3 +109,15 @@ class Personalization(unittest.TestCase):
         ws.write_text('{"keep": true}', encoding="utf-8")
         self.assertFalse(g.ensure_fresh_reading_workspace(self.vault))
         self.assertEqual(json.loads(ws.read_text(encoding="utf-8")), {"keep": True})
+
+    def test_drag_next_vault_switches_in_same_session_and_notice_hidden_by_css(self):
+        other = self.vault.parent / "second vault"
+        other.mkdir()
+        (other / "note.md").write_text("# 笔记", encoding="utf-8")
+        with patch("builtins.input", side_effect=[f'"{other}"']), redirect_stdout(io.StringIO()):
+            res = g.generate_home(self.vault, force_archetype="general", interactive=True, allow_switch=True)
+        self.assertEqual(res.get("_next_vault"), str(other))
+        home_md = self.home.read_text(encoding="utf-8")
+        css = (self.vault / ".obsidian/snippets/lazy-home.css").read_text(encoding="utf-8")
+        self.assertIn("[!lh-notice]", home_md)
+        self.assertIn('[data-callout="lh-notice"]', css)

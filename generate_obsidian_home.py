@@ -1051,6 +1051,9 @@ LAZY_HOME_CSS = r"""/* lazy-home.css — 0 插件 Obsidian 可视化工作台样
   [data-callout="lh-header"], [data-callout="lh-rail"] .callout,
   [data-callout="lh-pair"], [data-callout="lh-card"]
 ) > .callout-title { display: none !important; }
+.lazy-home.markdown-preview-view :is(
+  [data-callout="lh-notice"], .el-div:has(> [data-callout="lh-notice"])
+) { display: none !important; }
 
 /* Header */
 .lazy-home [data-callout="lh-header"] > .callout-content {
@@ -1719,8 +1722,9 @@ def ask_adjustment(
     shown: List[RailCard],
     candidates: List[RailCard],
     ui: Optional[_UI] = None,
+    allow_switch: bool = False,
 ) -> Optional[Tuple[str, object]]:
-    """Return one changed preference, or None to leave the current page alone."""
+    """Return one changed preference, ("switch", path), or None to finish."""
     ui = ui or _UI()
     while True:
         print()
@@ -1729,6 +1733,8 @@ def ask_adjustment(
             f"{ui.bold('[2]')} 📌 调项目    "
             f"{ui.dim('[回车] 直接完成')}"
         )
+        if allow_switch:
+            print(f"  {ui.dim('↳ 也可以直接把下一个笔记库文件夹拖进来继续生成')}")
         action = ui.prompt("")
         if not action:
             return None
@@ -1771,7 +1777,13 @@ def ask_adjustment(
                 print(f"  {ui.warm('请输入上面列表里的编号，不要重复哦。')}")
                 continue
         else:
-            print(f"  {ui.warm('输入 1 换颜色、2 调项目，或直接回车结束就好～')}")
+            if allow_switch:
+                cand_path = clean_dragged_path(action)
+                if cand_path and Path(cand_path).expanduser().is_dir():
+                    return "switch", cand_path
+                print(f"  {ui.warm('输入 1 换颜色、2 调项目，直接拖入下一个文件夹，或回车结束就好～')}")
+            else:
+                print(f"  {ui.warm('输入 1 换颜色、2 调项目，或直接回车结束就好～')}")
 
 
 def _norm_vault_path(p: Path) -> str:
@@ -1979,6 +1991,7 @@ def generate_home(
     pin_home: bool = False,
     interactive: bool = False,
     auto_open: bool = False,
+    allow_switch: bool = False,
 ) -> Dict[str, object]:
     vault = vault.expanduser().resolve()
     if not vault.is_dir():
@@ -2022,7 +2035,7 @@ def generate_home(
             print(f"  {ui.warm(msg)}")
         first_run = False
         try:
-            change = ask_adjustment(chosen, shown, candidates, ui=ui)
+            change = ask_adjustment(chosen, shown, candidates, ui=ui, allow_switch=allow_switch)
         except (EOFError, KeyboardInterrupt):
             print()
             return result
@@ -2032,6 +2045,9 @@ def generate_home(
             print()
             return result
         key, value = change
+        if key == "switch":
+            result["_next_vault"] = value
+            return result
         if value is None:
             prefs.pop(key, None)
         else:
@@ -2082,6 +2098,9 @@ def render_home(vault: Path, notes: List[NoteInfo], archetype: str, chosen_theme
         f"archetype: {archetype}",
         f"updated: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         "---",
+        "",
+        "> [!lh-notice] 💡 如果你看到的是蓝色方块而不是卡片工作台",
+        "> 请在 Obsidian 中用「打开本地仓库」选择整个文件夹（不要直接双击本文件），然后点右上角书本图标（⌘E / Ctrl+E）切到阅读视图。",
         "",
         "> [!lh-header] ",
         f"> {spec['eyebrow']}",
@@ -2293,23 +2312,30 @@ def main() -> int:
         print("未输入目录，已退出。")
         return 1
 
-    try:
-        res = generate_home(
-            Path(vault_arg),
-            custom_title=args.title,
-            force_archetype=args.archetype,
-            theme_key=args.theme,
-            rail_limit=args.rail,
-            bottom_mode=args.bottom,
-            pin_home=args.pin_home,
-            interactive=interactive,
-            auto_open=interactive and not args.no_open,
-        )
-    except (ValueError, OSError) as exc:
-        if ui is not None:
-            print(f"\n  {ui.warm(f'有点小状况：{exc}')}\n")
-            return 1
-        parser.error(str(exc))
+    while True:
+        try:
+            res = generate_home(
+                Path(vault_arg),
+                custom_title=args.title,
+                force_archetype=args.archetype,
+                theme_key=args.theme,
+                rail_limit=args.rail,
+                bottom_mode=args.bottom,
+                pin_home=args.pin_home,
+                interactive=interactive,
+                auto_open=interactive and not args.no_open,
+                allow_switch=interactive,
+            )
+        except (ValueError, OSError) as exc:
+            if ui is not None:
+                print(f"\n  {ui.warm(f'有点小状况：{exc}')}\n")
+                return 1
+            parser.error(str(exc))
+        next_vault = res.pop("_next_vault", None)
+        if next_vault and interactive:
+            vault_arg = str(next_vault)
+            continue
+        break
     if not interactive:
         print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0

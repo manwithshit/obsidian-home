@@ -135,7 +135,7 @@ THEMES = {
     "editorial": {
         "label": "暖纸鼠尾草（默认）",
         "light": {"accent": "#45826d", "warm": "#c97c36", "slate": "#5c7fa8", "plum": "#a86580", "wash": "#f5f4f0"},
-        "dark":  {"accent": "#6dc0a4", "warm": "#e6a865", "slate": "#89aee0", "plum": "#d48eaa", "wash": "rgba(255,255,255,0.055)"},
+        "dark":  {"accent": "#6dc0a4", "warm": "#e6a865", "slate": "#89aee0", "plum": "#d48eaa", "wash": "rgba(245, 240, 232, 0.055)"},
         "palettes": [
             {"bg1": "#e7f0eb", "bg2": "#cfe2d8", "ink": "#1f3c32", "accent": "#3f7d68", "soft": "#5c9984"},
             {"bg1": "#f6ece1", "bg2": "#ebd5be", "ink": "#4a2e16", "accent": "#bc702d", "soft": "#d48d4d"},
@@ -148,7 +148,7 @@ THEMES = {
     "ink": {
         "label": "书房青黛（典雅书卷风）",
         "light": {"accent": "#2f5d62", "warm": "#a65d3f", "slate": "#4a627a", "plum": "#7c5268", "wash": "#f4f2ec"},
-        "dark":  {"accent": "#6bb2b8", "warm": "#df9574", "slate": "#89a5c2", "plum": "#c292ab", "wash": "rgba(255,255,255,0.055)"},
+        "dark":  {"accent": "#6bb2b8", "warm": "#df9574", "slate": "#89a5c2", "plum": "#c292ab", "wash": "rgba(232, 242, 242, 0.055)"},
         "palettes": [
             {"bg1": "#e3ecec", "bg2": "#c9dada", "ink": "#1a3336", "accent": "#2f5d62", "soft": "#4e8086"},
             {"bg1": "#f4e8e1", "bg2": "#e6cfc3", "ink": "#452417", "accent": "#a65d3f", "soft": "#c27a5d"},
@@ -161,7 +161,7 @@ THEMES = {
     "studio": {
         "label": "极简冷灰钴蓝（效率工作台）",
         "light": {"accent": "#2f6690", "warm": "#c46d3b", "slate": "#4f6d7a", "plum": "#6c5b7b", "wash": "#f2f4f7"},
-        "dark":  {"accent": "#6ba6d6", "warm": "#e69767", "slate": "#89aebd", "plum": "#a895b8", "wash": "rgba(255,255,255,0.055)"},
+        "dark":  {"accent": "#6ba6d6", "warm": "#e69767", "slate": "#89aebd", "plum": "#a895b8", "wash": "rgba(226, 236, 248, 0.06)"},
         "palettes": [
             {"bg1": "#e4eef6", "bg2": "#cbe0f0", "ink": "#183247", "accent": "#2f6690", "soft": "#4f86b0"},
             {"bg1": "#e7eef0", "bg2": "#cfe0e5", "ink": "#1e333b", "accent": "#4f6d7a", "soft": "#6e8d9b"},
@@ -970,8 +970,16 @@ LAZY_HOME_CSS = r"""/* lazy-home.css — 0 插件 Obsidian 可视化工作台样
 .theme-dark .markdown-preview-view.lazy-home {
   --ink: #f3f0e8;
   --quiet: #aea9a0;
-  --stroke: rgba(255, 255, 255, 0.13);
-  --wash: rgba(255, 255, 255, 0.055);
+  --stroke: rgba(255, 255, 255, 0.11);
+  --wash: rgba(245, 240, 232, 0.055);
+  --card-bg: rgba(255, 255, 255, 0.042);
+  --callout-blend-mode: normal;
+  --checkbox-size: 13px;
+  --checkbox-color: var(--accent);
+  --checkbox-color-hover: var(--accent);
+  --checkbox-border-color: var(--accent);
+  --checkbox-border-color-hover: var(--accent);
+  --checkbox-marker-color: var(--paper);
   --accent: #6dc0a4;
   --warm: #e6a865;
   --slate: #89aee0;
@@ -1405,6 +1413,38 @@ LAZY_HOME_CSS = r"""/* lazy-home.css — 0 插件 Obsidian 可视化工作台样
   color: var(--ink) !important;
 }
 
+/* Dark Mode Refinements */
+.theme-dark .lazy-home.markdown-preview-view .callout {
+  mix-blend-mode: normal !important;
+}
+.theme-dark .lazy-home [data-callout="lh-header"] p:last-child code:first-child {
+  background: var(--wash) !important;
+  background: color-mix(in srgb, var(--accent) 22%, var(--paper)) !important;
+  color: var(--ink) !important;
+  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+}
+.theme-dark .lazy-home.markdown-preview-view [data-callout="lh-rail"] .callout {
+  background: var(--card-bg) !important;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.theme-dark .lazy-home.markdown-preview-view [data-callout="lh-rail"] .callout:hover {
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+.theme-dark .lazy-home [data-callout="lh-recent"] .bases-list-property:first-child::before {
+  border-color: rgba(174, 169, 160, 0.52);
+}
+.theme-dark .lazy-home :is([data-callout="lh-rail"], [data-callout="lh-card"]) :is(.internal-embed[src$=".svg" i] img, img[src*=".svg" i]) {
+  filter: brightness(0.80) contrast(1.08) saturate(0.92);
+}
+.theme-dark .lazy-home [data-callout="lh-card"] p:first-child {
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.theme-dark .lazy-home [data-callout="lh-card"]:hover p:first-child {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.44);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
 /* Responsive */
 @container lh (width < 920px) {
   .lazy-home [data-callout="lh-rail"] > .callout-content { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
@@ -1441,6 +1481,7 @@ def build_theme_css(theme_key: str) -> str:
     css = css.replace("--warm: #c97c36;", f"--warm: {lt['warm']};")
     css = css.replace("--slate: #5c7fa8;", f"--slate: {lt['slate']};")
     css = css.replace("--plum: #a86580;", f"--plum: {lt['plum']};")
+    css = css.replace("--wash: rgba(245, 240, 232, 0.055);", f"--wash: {dk['wash']};")
     css = css.replace("--accent: #6dc0a4;", f"--accent: {dk['accent']};")
     css = css.replace("--warm: #e6a865;", f"--warm: {dk['warm']};")
     css = css.replace("--slate: #89aee0;", f"--slate: {dk['slate']};")

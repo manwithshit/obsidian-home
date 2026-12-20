@@ -70,6 +70,44 @@ class Generation(unittest.TestCase):
             self.assertEqual(r['theme'], 'studio')
             self.assertNotIn('[!lh-shelf]', Path(r['home']).read_text(encoding='utf-8'))
 
+    def test_dark_mode_css_and_theme_palettes(self):
+        editorial_dark = g.THEMES['editorial']['dark']
+        for theme_key, spec in g.THEMES.items():
+            with self.subTest(theme=theme_key):
+                css = g.build_theme_css(theme_key)
+                m_light = re.search(r'(?m)^\.markdown-preview-view\.lazy-home\s*\{([^}]+)\}', css)
+                m_dark = re.search(r'(?m)^\.theme-dark\s+\.markdown-preview-view\.lazy-home\s*\{([^}]+)\}', css)
+                self.assertIsNotNone(m_light)
+                self.assertIsNotNone(m_dark)
+                light_block, dark_block = m_light.group(1), m_dark.group(1)
+
+                for token, value in spec['light'].items():
+                    self.assertIn(f'--{token}: {value};', light_block)
+                for token, value in spec['dark'].items():
+                    self.assertIn(f'--{token}: {value};', dark_block)
+
+                if theme_key != 'editorial':
+                    for token, default_val in editorial_dark.items():
+                        if spec['dark'][token] != default_val:
+                            self.assertNotIn(f'--{token}: {default_val};', dark_block)
+
+                self.assertIn('--callout-blend-mode: normal;', dark_block)
+                self.assertIn('--card-bg:', dark_block)
+                self.assertIn('--checkbox-size: 13px;', dark_block)
+                self.assertIn('.theme-dark .lazy-home.markdown-preview-view .callout', css)
+                self.assertIn('mix-blend-mode: normal !important;', css)
+                self.assertIn('.theme-dark .lazy-home [data-callout="lh-header"] p:last-child code:first-child', css)
+                self.assertIn('.theme-dark .lazy-home.markdown-preview-view [data-callout="lh-rail"] .callout:hover', css)
+                self.assertIn('.theme-dark .lazy-home [data-callout="lh-recent"] .bases-list-property:first-child::before', css)
+                self.assertIn('.internal-embed[src$=".svg" i] img, img[src*=".svg" i]', css)
+
+        self.vault.mkdir()
+        (self.vault / 'note.md').write_text('# Dark Mode Test', encoding='utf-8')
+        for theme_key in g.THEMES:
+            g.generate_home(self.vault, theme_key=theme_key)
+            written = (self.vault / '.obsidian/snippets/lazy-home.css').read_text(encoding='utf-8')
+            self.assertEqual(written, g.build_theme_css(theme_key))
+
 
 if __name__ == '__main__':
     unittest.main()

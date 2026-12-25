@@ -1,5 +1,6 @@
-"""Smoke tests only. Run the separate safety checks before distribution."""
+"""Unit and safety tests for obsidian-home."""
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -107,6 +108,90 @@ class Generation(unittest.TestCase):
             g.generate_home(self.vault, theme_key=theme_key)
             written = (self.vault / '.obsidian/snippets/lazy-home.css').read_text(encoding='utf-8')
             self.assertEqual(written, g.build_theme_css(theme_key))
+
+    def test_preexisting_user_home_and_css_not_overwritten(self):
+        self.vault.mkdir()
+        (self.vault / 'note.md').write_text('# 笔记', encoding='utf-8')
+
+        home = self.vault / g.HOME_FILENAME
+        home.write_text('# 我自己写的首页', encoding='utf-8')
+        with self.assertRaises(FileExistsError):
+            g.generate_home(self.vault)
+        self.assertEqual(home.read_text(encoding='utf-8'), '# 我自己写的首页')
+        self.assertFalse((self.vault / '.obsidian/core-plugins.json').exists())
+
+        home.unlink()
+        css = self.vault / '.obsidian/snippets/lazy-home.css'
+        css.parent.mkdir(parents=True, exist_ok=True)
+        css.write_text('/* my custom css */', encoding='utf-8')
+        with self.assertRaises(FileExistsError):
+            g.generate_home(self.vault)
+        self.assertEqual(css.read_text(encoding='utf-8'), '/* my custom css */')
+        self.assertFalse(home.exists())
+
+    def test_unrelated_svg_preserved_and_legacy_generated_svg_cleaned(self):
+        self.vault.mkdir()
+        (self.vault / 'note.md').write_text('# 笔记', encoding='utf-8')
+        asset_dir = self.vault / g.ASSET_REL_DIR
+        asset_dir.mkdir(parents=True, exist_ok=True)
+        user_svg = asset_dir / 'personal-drawing.svg'
+        user_svg.write_text('<svg><circle r="5"/></svg>', encoding='utf-8')
+        legacy_svg = asset_dir / 'rail_old_0123456789ab.svg'
+        legacy_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 212"></svg>', encoding='utf-8')
+
+        g.generate_home(self.vault)
+        self.assertTrue(user_svg.exists())
+        self.assertEqual(user_svg.read_text(encoding='utf-8'), '<svg><circle r="5"/></svg>')
+        self.assertFalse(legacy_svg.exists())
+
+    def test_malformed_obsidian_configs_abort_without_data_loss(self):
+        self.vault.mkdir()
+        (self.vault / 'note.md').write_text('# 笔记', encoding='utf-8')
+        obs = self.vault / '.obsidian'
+        obs.mkdir(parents=True, exist_ok=True)
+        for name in ('core-plugins.json', 'appearance.json', 'workspace.json'):
+            with self.subTest(config=name):
+                p = obs / name
+                p.write_text('{ broken json', encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    g.generate_home(self.vault, pin_home=True)
+                self.assertEqual(p.read_text(encoding='utf-8'), '{ broken json')
+                p.unlink()
+
+    def test_legacy_list_core_plugins_and_nested_pin_preserved(self):
+        self.vault.mkdir()
+        (self.vault / 'note.md').write_text('# 笔记', encoding='utf-8')
+        obs = self.vault / '.obsidian'
+        obs.mkdir(parents=True, exist_ok=True)
+        cp = obs / 'core-plugins.json'
+        cp.write_text('["file-explorer"]', encoding='utf-8')
+        ws = obs / 'workspace.json'
+        ws.write_text(json.dumps({
+            'main': {
+                'type': 'split',
+                'children': [{'type': 'split', 'children': [{'type': 'tabs', 'children': [{'type': 'leaf', 'id': 'orig'}]}]}],
+            }
+        }), encoding='utf-8')
+
+        g.generate_home(self.vault, pin_home=True)
+        self.assertEqual(json.loads(cp.read_text(encoding='utf-8')), ['file-explorer', 'bases'])
+        ws_data = json.loads(ws.read_text(encoding='utf-8'))
+        tabs = ws_data['main']['children'][0]['children'][0]
+        self.assertEqual(tabs['type'], 'tabs')
+        self.assertIs(tabs['children'][0].get('pinned'), True)
+        self.assertEqual(tabs['children'][0]['state']['state']['file'], g.HOME_FILENAME)
+
+    def test_symlink_escape_outside_vault_rejected(self):
+        if os.name == 'nt':
+            self.skipTest('symlink test requires POSIX')
+        self.vault.mkdir()
+        (self.vault / 'note.md').write_text('# 笔记', encoding='utf-8')
+        outside = self.vault.parent / 'outside.md'
+        outside.write_text('do not touch', encoding='utf-8')
+        (self.vault / g.HOME_FILENAME).symlink_to(outside)
+        with self.assertRaises(ValueError):
+            g.generate_home(self.vault)
+        self.assertEqual(outside.read_text(encoding='utf-8'), 'do not touch')
 
 
 if __name__ == '__main__':
